@@ -7,8 +7,6 @@ import { parseResumeTextDeterministically } from "@/lib/resume-text-parser";
 function hasAIProviderConfigured(): boolean {
   const keys = [
     "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY",
-    "NVIDIA_NIM_API_KEY", "AWS_BEARER_TOKEN_BEDROCK",
-    "CLOUDFLARE_AI_TOKEN", "HUGGINGFACE_API_KEY",
   ];
   return keys.some((k) => !!process.env[k]);
 }
@@ -33,10 +31,12 @@ export async function POST(request: NextRequest) {
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
   try {
+    const declaredSize = Number(request.headers.get("content-length"));
+    if (declaredSize > MAX_FILE_SIZE + 65536) return NextResponse.json({ error: "Upload too large" }, { status: 413 });
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
 
-    if (!file) {
+    if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
       return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
     }
     if (file.size === 0) {
@@ -70,6 +70,7 @@ export async function POST(request: NextRequest) {
       file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     ) {
       try {
+        if (buffer.subarray(0, 4).toString("hex") !== "504b0304") return NextResponse.json({ error: "Invalid DOCX signature" }, { status: 415 });
         const mammoth = await import("mammoth");
         const docxResult = await mammoth.extractRawText({ buffer });
         extractedText = docxResult.value || "";
@@ -83,6 +84,7 @@ export async function POST(request: NextRequest) {
     // 3. PDF file
     else if (file.type === "application/pdf" || file.name.endsWith(".pdf")) {
       try {
+        if (buffer.subarray(0, 5).toString("ascii") !== "%PDF-") return NextResponse.json({ error: "Invalid PDF signature" }, { status: 415 });
         const pdfParse = (await import("pdf-parse")).default;
         const textResult = await pdfParse(Buffer.from(data));
         extractedText = textResult.text || "";
@@ -98,6 +100,7 @@ export async function POST(request: NextRequest) {
       }, { status: 415 });
     }
 
+    if (extractedText.length > 200000) return NextResponse.json({ error: "Extracted text too large" }, { status: 413 });
     if (!extractedText.trim()) {
       return NextResponse.json({
         error: "No readable text content could be extracted from this document.",
