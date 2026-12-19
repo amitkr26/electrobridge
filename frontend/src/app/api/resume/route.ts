@@ -1,3 +1,4 @@
+import { readLimitedJson, BodyTooLargeError } from "@/lib/request-limits";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await readLimitedJson(request);
     const updates = resumeSchema.parse(body);
     const { score, feedback } = calculateAtsScore(updates);
 
@@ -82,6 +83,7 @@ export async function PATCH(request: NextRequest) {
       ats_feedback: feedback,
     });
   } catch (err: unknown) {
+    if (err instanceof BodyTooLargeError) return NextResponse.json({ error: "Request too large" }, { status: 413 });
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "Invalid resume data" }, { status: 400 });
     }
