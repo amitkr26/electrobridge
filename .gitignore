@@ -1,11 +1,11 @@
 # dependencies
-/node_modules
+node_modules/
 /.pnpm-store
 
 # next.js build output
-/.next/
-/out/
-/build
+.next/
+out/
+build/
 
 # debug logs
 npm-debug.log*
