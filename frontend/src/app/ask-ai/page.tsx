@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Bot,
   Loader2,
@@ -80,7 +80,7 @@ export default function OpportunityIntelligencePage() {
   const tts = useSpeechSynthesis();
 
   // Derived state — must be before any useEffect that references `messages`
-  const messages = activeSession?.messages ?? [];
+  const messages = useMemo(() => activeSession?.messages ?? [], [activeSession?.messages]);
   const isInitialEmpty =
     messages.length <= 1 &&
     messages[0]?.role === "assistant";
@@ -131,7 +131,7 @@ export default function OpportunityIntelligencePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: updatedMessages.map((m) => ({ role: m.role, content: m.content })),
+          messages: updatedMessages.slice(-50).map((m) => ({ role: m.role, content: m.content })),
         }),
       });
 
