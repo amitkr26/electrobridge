@@ -1,3 +1,4 @@
+import { readLimitedJson, BodyTooLargeError } from "@/lib/request-limits";
 import { NextRequest, NextResponse } from "next/server";
 import { callAI } from "@/lib/ai/providers";
 import { supabaseAdmin, isAdminConfigured } from "@/lib/supabase-admin";
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body: unknown = await request.json();
+    const body: unknown = await readLimitedJson(request);
     const messages = body && typeof body === "object" && "messages" in body ? body.messages : undefined;
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
@@ -177,6 +178,7 @@ export async function POST(request: NextRequest) {
       grounded: opportunities.length > 0 || news.length > 0,
     });
   } catch (error) {
+    if (error instanceof BodyTooLargeError) return NextResponse.json({ error: "Request too large" }, { status: 413 });
     if (error instanceof SyntaxError) {
       return NextResponse.json({ error: "Invalid JSON in request body" }, { status: 400 });
     }
