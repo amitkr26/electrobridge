@@ -19,6 +19,7 @@ function addSecurityHeaders(response: NextResponse): void {
     "connect-src 'self' https://*.supabase.co https://plausible.io",
     "frame-src 'self' https://www.youtube.com",
     "object-src 'none'",
+    "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
   ].join('; ');
@@ -54,7 +55,7 @@ function csrfGuard(request: NextRequest): Response | null {
     try { source = new URL(referer).origin; } catch { /* malformed Referer — treat as missing */ }
   }
   if (!source) return null;
-  if (ALLOWED_ORIGINS.includes(source)) return null;
+  if (source === request.nextUrl.origin || ALLOWED_ORIGINS.includes(source)) return null;
 
   return new Response(JSON.stringify({ error: 'CSRF validation failed' }), {
     status: 403,
