@@ -24,7 +24,7 @@ const resumeSchema = z.object({
 }).passthrough();
 
 function calculateAtsScore(resume: any) {
-  let score = 40;
+  let score = 0;
   const feedback: string[] = [];
 
   if (resume.full_name && resume.full_name.length > 2) score += 5;
@@ -49,8 +49,8 @@ function calculateAtsScore(resume: any) {
   if (projCount >= 1) score += 5;
 
   return {
-    score: Math.min(100, Math.max(40, score)),
-    feedback: feedback.length > 0 ? feedback : ["Great profile! Strong alignment with semiconductor industry ATS standards."],
+    score: Math.min(100, Math.max(0, Math.round(score * 100 / 60))),
+    feedback: feedback.length > 0 ? feedback : ["Great profile! Resume completeness checks passed. Job-specific ATS compatibility is not assessed."],
   };
 }
 
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     resume: {},
     versions: [],
-    ats_score: 85,
+    ats_score: 0,
     ats_feedback: ["Guest mode — sign in to save resumes to the cloud."],
   });
 }
@@ -83,10 +83,13 @@ export async function PATCH(request: NextRequest) {
       ats_feedback: feedback,
     });
   } catch (err: any) {
+    if (err instanceof z.ZodError) {
+      return NextResponse.json({ error: "Invalid resume data" }, { status: 400 });
+    }
     if (err instanceof SyntaxError) {
       return NextResponse.json({ error: "Invalid JSON in request body" }, { status: 400 });
     }
-    return NextResponse.json({ error: err.message || "Failed to process resume" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to process resume" }, { status: 500 });
   }
 }
 
