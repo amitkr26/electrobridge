@@ -21,6 +21,9 @@ const WINDOW_MS = 60 * 60 * 1000;
 
 function checkGuestRateLimit(ip: string): boolean {
   const now = Date.now();
+  for (const [key, value] of guestRateLimits) {
+    if (now >= value.resetTime) guestRateLimits.delete(key);
+  }
   const record = guestRateLimits.get(ip);
 
   if (!record || now > record.resetTime) {
@@ -164,7 +167,7 @@ export async function POST(request: NextRequest) {
       sources: sourceList,
       freshness: {
         generatedAt: new Date().toISOString(),
-        dataLastUpdated: new Date().toISOString(),
+        dataLastUpdated: null,
         activeCount: opportunities.length,
       },
       provider: response.provider,
