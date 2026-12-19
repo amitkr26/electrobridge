@@ -100,7 +100,7 @@ export default function ResumeReviewPage() {
 
       // Contact
       const contactItems = [profile.email, profile.phone, profile.location].filter(Boolean);
-      const contactScore = Math.min(contactItems.length * 2, 20);
+      const contactScore = Math.round(contactItems.length * 20 / 3);
       sections.push({
         name: "Contact Information",
         score: contactScore,
@@ -179,12 +179,12 @@ export default function ResumeReviewPage() {
       ];
 
       // Extract meaningful keywords from JD (3+ letter words, deduplicated)
-      const jdKeywords = jobDescription
+      const jdKeywords = [...new Set(jobDescription
         .replace(/[^\w\s+#]/g, " ")
         .split(/\s+/)
         .filter((w) => w.length >= 3 && !/^(the|and|for|with|this|that|from|have|are|was|will|our|your|you|can|may|must|all|any|but|not|who|what|where|when|how|why|using|used|use|job|role|team|company|years|experience|required|preferred|minimum|ability)$/i.test(w))
         .map((w) => w.replace(/^[#+]+/, ""))
-        .filter((w) => w.length >= 3);
+        .filter((w) => w.length >= 3).map(w => w.toLowerCase()))];
 
       const allKeywords = [...new Set([...defaultKeywords, ...jdKeywords])];
       const allText = JSON.stringify(profile).toLowerCase();
@@ -235,7 +235,7 @@ export default function ResumeReviewPage() {
     } finally {
       setUploading(false);
     }
-  }, []);
+  }, [jobDescription]);
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
