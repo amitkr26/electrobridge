@@ -1,7 +1,4 @@
-/**
- * AI provider abstraction.
- * Routes through the first available key-based provider at runtime.
- */
+import "server-only";
 
 interface AIResult {
   text: string;
@@ -9,82 +6,57 @@ interface AIResult {
   model?: string;
 }
 
+const TOTAL_TIMEOUT_MS = 25000;
+const ATTEMPT_TIMEOUT_MS = 10000;
+
 export async function callAI(
   prompt: string,
   systemPrompt?: string,
-  _meta?: { feature: string; preferredProvider?: string },
+  meta?: { feature: string; preferredProvider?: string },
 ): Promise<AIResult> {
-  const groqKey = process.env.GROQ_API_KEY;
-  const openrouterKey = process.env.OPENROUTER_API_KEY;
-  const geminiKey = process.env.GEMINI_API_KEY;
-
-  const messages = systemPrompt
-    ? [{ role: "system" as const, content: systemPrompt }, { role: "user" as const, content: prompt }]
-    : [{ role: "user" as const, content: prompt }];
-
-  // ponytail: try providers in order, first wins. Timeout per fetch = 30s.
-  const TIMEOUT_MS = 30_000;
-
-  if (groqKey) {
+  const messages = [
+    ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
+    { role: "user", content: prompt },
+  ];
+  const providers = [
+    { name: "groq", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile", url: "https://api.groq.com/openai/v1/chat/completions" },
+    { name: "openrouter", key: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct", url: "https://openrouter.ai/api/v1/chat/completions" },
+    { name: "gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-2.5-flash", url: "https://generativelanguage.googleapis.com/v1beta/models/" },
+  ].filter(p => p.key);
+  providers.sort((a,b) => Number(b.name === meta?.preferredProvider) - Number(a.name === meta?.preferredProvider));
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+  for (const p of providers) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.min(remaining, ATTEMPT_TIMEOUT_MS));
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      const gemini = p.name === "gemini";
+      const response = await fetch(gemini ? p.url + encodeURIComponent(p.model) + ":generateContent" : p.url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey}` },
-        body: JSON.stringify({ model: "llama-3.1-70b-versatile", messages, max_tokens: 1024, temperature: 0.7 }),
+        headers: gemini
+          ? { "Content-Type": "application/json", "x-goog-api-key": p.key! }
+          : { "Content-Type": "application/json", Authorization: "Bearer " + p.key },
+        body: JSON.stringify(gemini ? {
+          ...(systemPrompt ? { systemInstruction: { parts: [{ text: systemPrompt }] } } : {}),
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: 1024 },
+        } : { model: p.model, messages, max_tokens: 1024, temperature: 0.7 }),
         signal: controller.signal,
       });
-      clearTimeout(timer);
-      if (res.ok) {
-        const data = await res.json();
-        const text = data.choices?.[0]?.message?.content || "";
-        if (text) return { text, provider: "groq", model: "llama-3.1-70b-versatile" };
+      if (!response.ok) {
+        console.warn("AI provider HTTP failure", { provider: p.name, status: response.status });
+        continue;
       }
-    } catch { /* fall through to next provider */ }
-  }
-
-  if (openrouterKey) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${openrouterKey}` },
-        body: JSON.stringify({ model: "meta-llama/llama-3.1-70b-instruct", messages, max_tokens: 1024 }),
-        signal: controller.signal,
-      });
+      const data = await response.json();
+      const text = gemini ? data.candidates?.[0]?.content?.parts?.[0]?.text : data.choices?.[0]?.message?.content;
+      if (typeof text === "string" && text.trim()) return { text, provider: p.name, model: p.model };
+      console.warn("AI provider returned empty output", { provider: p.name });
+    } catch {
+      console.warn("AI provider request failed", { provider: p.name, timeout: controller.signal.aborted });
+    } finally {
       clearTimeout(timer);
-      if (res.ok) {
-        const data = await res.json();
-        const text = data.choices?.[0]?.message?.content || "";
-        if (text) return { text, provider: "openrouter", model: "meta-llama/llama-3.1-70b-instruct" };
-      }
-    } catch { /* fall through to next provider */ }
+    }
   }
-
-  if (geminiKey) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-      // ponytail: pass key via x-goog-api-key header instead of URL query param to avoid log exposure
-      const res = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
-          body: JSON.stringify({ contents: [{ parts: [{ text: messages.map(m => m.content).join("\n\n") }] }] }),
-          signal: controller.signal,
-        },
-      );
-      clearTimeout(timer);
-      if (res.ok) {
-        const data = await res.json();
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        if (text) return { text, provider: "gemini", model: "gemini-pro" };
-      }
-    } catch { /* fall through */ }
-  }
-
-  throw new Error("No AI provider available. Set GROQ_API_KEY, OPENROUTER_API_KEY, or GEMINI_API_KEY.");
+  throw new Error("AI service temporarily unavailable");
 }

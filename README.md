@@ -19,7 +19,7 @@ ElectroBridge is an all-in-one career operating system for India's electronics a
 |-------|-----------|
 | Framework | Next.js 14 (App Router) |
 | UI | React 18, Tailwind CSS, Lucide Icons |
-| AI | Groq / OpenAI via provider abstraction |
+| AI | Groq / OpenRouter / Gemini via provider abstraction |
 | Database | Supabase (opportunities, news grounding) |
 | PDF Export | html2pdf.js (client-side) |
 | Deployment | Vercel |
@@ -45,7 +45,11 @@ backend/api/          Shared API utilities (rate limiting, error helpers, valida
    NEXT_PUBLIC_SUPABASE_ANON_KEY=
    SUPABASE_SERVICE_ROLE_KEY=
    GROQ_API_KEY=            # for AI chat
-   OPENAI_API_KEY=          # optional fallback
+   GROQ_MODEL=             # optional model override
+   OPENROUTER_API_KEY=      # optional fallback
+   OPENROUTER_MODEL=        # optional model override
+   GEMINI_API_KEY=          # optional fallback
+   GEMINI_MODEL=            # optional model override
    ```
 
 3. **Run the development server:**
@@ -76,7 +80,7 @@ backend/api/          Shared API utilities (rate limiting, error helpers, valida
 |-------|--------|-------------|
 | `/api/ai/chat` | POST | AI career assistant (grounded in Supabase) |
 | `/api/ai/enhance` | POST | AI resume enhancement |
-| `/api/resume` | POST | Resume PDF parsing |
+| `/api/resume` | POST | Guest resume validation and completeness scoring |
 | `/api/resume/ai-suggest` | POST | AI resume suggestions |
 | `/api/profile/parse-resume` | POST | Resume text extraction |
 
