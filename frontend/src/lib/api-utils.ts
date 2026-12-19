@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 
-export function apiError(err: any, context?: string): NextResponse {
-  console.error(`[API Error${context ? ` — ${context}` : ""}]:`, err);
+export function apiError(err: unknown, context?: string): NextResponse {
+  const status = err instanceof SyntaxError ? 400 : 500;
+  console.error("API request failed", { context, status, errorType: err instanceof Error ? err.name : "Unknown" });
   return NextResponse.json(
-    { error: err?.message || "Internal server error" },
-    { status: err?.status || 500 }
+    { error: status === 400 ? "Invalid request data" : "Internal server error" },
+    { status }
   );
 }
