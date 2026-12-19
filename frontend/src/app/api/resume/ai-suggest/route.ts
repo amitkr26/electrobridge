@@ -1,3 +1,5 @@
+import { readLimitedJson, BodyTooLargeError } from "@/lib/request-limits";
+import { z } from "zod";
 import { NextRequest, NextResponse } from "next/server";
 import { callAI } from "@/lib/ai/providers";
 
@@ -6,7 +8,8 @@ export const maxDuration = 30;
 // POST /api/resume/ai-suggest
 // Body: { section: "summary"|"skills"|"experience", context: {...profile fields} }
 export async function POST(request: NextRequest) {
-  const body = await request.json();
+  try {
+  const body = z.object({ section: z.enum(["summary", "skills", "experience", "projects"]), context: z.record(z.string(), z.unknown()) }).parse(await readLimitedJson(request));
   const { section, context } = body as {
     section: "summary" | "skills" | "experience" | "projects";
     context: Record<string, unknown>;
@@ -61,10 +64,11 @@ Return ONLY the improved project description.`,
     return NextResponse.json({ error: "Invalid section" }, { status: 400 });
   }
 
-  try {
-    const result = await callAI(prompt, undefined, { feature: "resume-suggest" });
+    const result = await callAI(prompt, "Do not invent candidate qualifications, skills, metrics, or experience. Label unverified skills as suggestions to learn, not existing qualifications.", { feature: "resume-suggest" });
     return NextResponse.json({ suggestion: result.text.trim() });
   } catch (err) {
+    if (err instanceof BodyTooLargeError) return NextResponse.json({ error: "Request too large" }, { status: 413 });
+    if (err instanceof SyntaxError || err instanceof z.ZodError) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
     console.error("AI suggest error:", err);
     return NextResponse.json({ error: "AI generation failed. Please try again." }, { status: 500 });
   }
