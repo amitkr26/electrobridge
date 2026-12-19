@@ -25,6 +25,7 @@ function checkGuestRateLimit(ip: string): boolean {
     if (now >= value.resetTime) guestRateLimits.delete(key);
   }
   const record = guestRateLimits.get(ip);
+  if (!record && guestRateLimits.size >= 10000) return false;
 
   if (!record || now > record.resetTime) {
     guestRateLimits.set(ip, { count: 1, resetTime: now + WINDOW_MS });
@@ -70,7 +71,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { messages } = await request.json();
+    const body: unknown = await request.json();
+    const messages = body && typeof body === "object" && "messages" in body ? body.messages : undefined;
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json(
@@ -87,7 +89,7 @@ export async function POST(request: NextRequest) {
     const lastMsg = messages[messages.length - 1];
     const userMessage = (typeof lastMsg?.content === "string" ? lastMsg.content : "").slice(0, 2000);
 
-    if (!userMessage) {
+    if (!userMessage.trim()) {
       return NextResponse.json({ error: "Message content is required." }, { status: 400 });
     }
 
@@ -175,6 +177,9 @@ export async function POST(request: NextRequest) {
       grounded: opportunities.length > 0 || news.length > 0,
     });
   } catch (error) {
+    if (error instanceof SyntaxError) {
+      return NextResponse.json({ error: "Invalid JSON in request body" }, { status: 400 });
+    }
     console.error("Error in AI chat:", error);
     return serverError("Chat failed");
   }
