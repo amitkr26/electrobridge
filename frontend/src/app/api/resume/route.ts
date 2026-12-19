@@ -1,29 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { validateOrThrow } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 const resumeSchema = z.object({
-  full_name: z.string().optional().default(""),
-  email: z.string().email().optional().or(z.literal("")),
-  phone: z.string().optional().default(""),
-  location: z.string().optional().default(""),
-  linkedin: z.string().optional().default(""),
-  github: z.string().optional().default(""),
-  website: z.string().optional().default(""),
-  headline: z.string().optional().default(""),
-  summary: z.string().optional().default(""),
-  skills: z.array(z.string()).optional().default([]),
-  education: z.array(z.any()).optional().default([]),
-  experience: z.array(z.any()).optional().default([]),
-  projects: z.array(z.any()).optional().default([]),
-  certifications: z.array(z.any()).optional().default([]),
-  publications: z.array(z.any()).optional().default([]),
-  awards: z.array(z.any()).optional().default([]),
+  full_name: z.string().max(10000).optional().default(""),
+  email: z.string().max(254).email().optional().or(z.literal("")),
+  phone: z.string().max(10000).optional().default(""),
+  location: z.string().max(10000).optional().default(""),
+  linkedin: z.string().max(10000).optional().default(""),
+  github: z.string().max(10000).optional().default(""),
+  website: z.string().max(10000).optional().default(""),
+  headline: z.string().max(10000).optional().default(""),
+  summary: z.string().max(10000).optional().default(""),
+  skills: z.array(z.string().trim().min(1).max(200)).max(200).optional().default([]),
+  education: z.array(z.record(z.string(), z.unknown())).max(100).optional().default([]),
+  experience: z.array(z.record(z.string(), z.unknown())).max(100).optional().default([]),
+  projects: z.array(z.record(z.string(), z.unknown())).max(100).optional().default([]),
+  certifications: z.array(z.record(z.string(), z.unknown())).max(100).optional().default([]),
+  publications: z.array(z.record(z.string(), z.unknown())).max(100).optional().default([]),
+  awards: z.array(z.record(z.string(), z.unknown())).max(100).optional().default([]),
 }).passthrough();
 
-function calculateAtsScore(resume: any) {
+function calculateAtsScore(resume: z.infer<typeof resumeSchema>) {
   let score = 0;
   const feedback: string[] = [];
 
@@ -71,7 +70,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const updates = validateOrThrow(resumeSchema, body);
+    const updates = resumeSchema.parse(body);
     const { score, feedback } = calculateAtsScore(updates);
 
     // Without auth, just return success with ATS score (data lives in localStorage)
@@ -82,7 +81,7 @@ export async function PATCH(request: NextRequest) {
       ats_score: score,
       ats_feedback: feedback,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "Invalid resume data" }, { status: 400 });
     }
