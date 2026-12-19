@@ -1,3 +1,5 @@
+import { readLimitedJson, BodyTooLargeError } from "@/lib/request-limits";
+import { z } from "zod";
 import { NextRequest, NextResponse } from "next/server";
 import { callAI } from "@/lib/ai/providers";
 import { apiError } from "@/lib/api-utils";
@@ -20,7 +22,9 @@ export const maxDuration = 300;
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const parsed = z.object({ action: z.enum(["analyze_jd", "gap_analysis", "optimize", "full"]), resumeData: z.record(z.string(), z.unknown()).optional(), jobDescriptionText: z.string().trim().min(20).max(20000), changes: z.array(z.string()).max(100).optional() }).safeParse(await readLimitedJson(request));
+    if (!parsed.success) return NextResponse.json({ error: "Invalid tailoring input" }, { status: 400 });
+    const body = parsed.data;
     const { action, resumeData, jobDescriptionText } = body;
 
     if (!jobDescriptionText || jobDescriptionText.trim().length < 20) {
@@ -32,26 +36,27 @@ export async function POST(request: NextRequest) {
 
     switch (action) {
       case "analyze_jd":
-        return handleAnalyzeJD(jobDescriptionText);
+        return await handleAnalyzeJD(jobDescriptionText);
       case "gap_analysis":
         if (!resumeData) {
           return NextResponse.json({ error: "Resume data required for gap analysis." }, { status: 400 });
         }
-        return handleGapAnalysis(resumeData, jobDescriptionText);
+        return await handleGapAnalysis(resumeData, jobDescriptionText);
       case "optimize":
         if (!resumeData) {
           return NextResponse.json({ error: "Resume data required for optimization." }, { status: 400 });
         }
-        return handleOptimize(resumeData, jobDescriptionText, body.changes);
+        return await handleOptimize(resumeData, jobDescriptionText, body.changes);
       case "full":
         if (!resumeData) {
           return NextResponse.json({ error: "Resume data required." }, { status: 400 });
         }
-        return handleFull(resumeData, jobDescriptionText);
+        return await handleFull(resumeData, jobDescriptionText);
       default:
         return NextResponse.json({ error: "Invalid action." }, { status: 400 });
     }
   } catch (err: any) {
+    if (err instanceof BodyTooLargeError) return NextResponse.json({ error: "Request too large" }, { status: 413 });
     return apiError(err, "ai-tailor");
   }
 }
